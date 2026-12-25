@@ -875,3 +875,315 @@ kbd {
     font-size: 32px;
   }
 }
+
+/* --- Upgraded Racing-Expedition HUD (Reference Style) --- */
+.hud-top-left-wrap {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.race-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pause-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(18, 24, 34, 0.52);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pause-btn span {
+  display: block;
+  width: 6px;
+  height: 22px;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.pause-btn:hover {
+  background: rgba(30, 41, 59, 0.78);
+}
+
+.race-stat-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.race-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 118px;
+  padding: 4px 10px;
+  background: rgba(20, 28, 42, 0.78);
+  border-left: 3px solid #ffffff;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+}
+
+.race-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.race-val {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.race-val em {
+  font-style: normal;
+  color: #a3e635;
+}
+
+.hud-sub-info {
+  background: rgba(14, 18, 26, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 7px 10px;
+  backdrop-filter: blur(10px);
+}
+
+.mini-bar-sm {
+  width: 46px;
+}
+
+.hud-top-right-wrap {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.race-timer {
+  padding: 5px 12px;
+  border-radius: 4px;
+  background: rgba(18, 26, 40, 0.84);
+  border-right: 3px solid #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+}
+
+.hud-right-compact {
+  position: static;
+  width: 248px;
+  padding: 8px 10px;
+}
+
+.env-drawer {
+  top: 196px;
+}
+
+/* Radial Circular Speedometer & RPM Arc */
+.speedo-dial {
+  position: absolute;
+  left: 24px;
+  bottom: 102px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 22, 32, 0.72) 56%, rgba(16, 22, 32, 0.25) 100%);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.speedo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dial-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.26);
+  stroke-width: 7;
+  stroke-linecap: butt;
+}
+
+.dial-fill {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 7;
+  transition: stroke-dasharray 0.07s linear;
+}
+
+.dial-redline {
+  fill: none;
+  stroke: #ef4444;
+  stroke-width: 7;
+  opacity: 0.85;
+}
+
+.speedo-center {
+  text-align: center;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.speedo-num {
+  font-size: 36px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+.speedo-unit {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 2px;
+}
+
+.speedo-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.speedo-gear {
+  font-size: 11px;
+  font-weight: 900;
+  color: #a3e635;
+}
+
+.trans-mini {
+  padding: 1px 5px;
+  font-size: 8.5px;
+  font-weight: 800;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  cursor: pointer;
+}
+
+.speedo-badges {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(12, 16, 24, 0.72);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.fuel-pill {
+  color: #fcd34d;
+}
+
+/* Circular Translucent Pedals */
+.touch-controls-modern {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.pedal-group {
+  display: flex;
+  gap: 14px;
+  pointer-events: auto;
+}
+
+.pedal-btn {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.48);
+  background: rgba(20, 26, 36, 0.36);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 24px;
+  font-weight: 800;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.pedal-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.pedal-brake {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.pedal-gas {
+  font-size: 32px;
+  line-height: 1;
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+.controls-hint {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 16px;
+  padding: 6px 12px;
+}
+
+@media (max-width: 820px) {
+  .hud-sub-info, .controls-hint, .elev-canvas {
+    display: none;
+  }
+  .speedo-dial {
+    width: 108px;
+    height: 108px;
+    left: 14px;
+    bottom: 108px;
+  }
+  .speedo-num {
+    font-size: 28px;
+  }
+  .pedal-btn {
+    width: 58px;
+    height: 58px;
+  }
+}

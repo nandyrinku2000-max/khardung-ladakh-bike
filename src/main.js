@@ -425,6 +425,8 @@ function jumpToZone(zoneIdx) {
   state.speed = 0;
   state.gear = 1;
   state.lastZoneIdx = zoneIdx;
+  state.snapCamera = true;
+  if (world.resetRivalsAround) world.resetRivalsAround(state.s);
   showPassBanner('EXPEDITION SECTOR', z.passBanner, z.passSub);
   sound.playPassChime();
 }
@@ -437,6 +439,7 @@ function enterRide() {
   state.fuel = 100;
   state.o2 = 100;
   state.speed = 0;
+  state.raceMs = 0;
   document.getElementById('garage-overlay').classList.add('hidden');
   document.getElementById('ride-hud').classList.remove('hidden');
   syncDrawerActive();
@@ -455,6 +458,8 @@ function openGarage() {
 // Button bindings
 document.getElementById('btn-start-ride').addEventListener('click', enterRide);
 document.getElementById('btn-garage').addEventListener('click', openGarage);
+const pauseBtn = document.getElementById('btn-pause');
+if (pauseBtn) pauseBtn.addEventListener('click', openGarage);
 document.getElementById('btn-audio-intro').addEventListener('click', () => { sound.ensureInit(); toggleMute(); });
 document.getElementById('btn-mute').addEventListener('click', () => { sound.ensureInit(); toggleMute(); });
 document.getElementById('btn-cam').addEventListener('click', cycleCamera);
@@ -530,7 +535,8 @@ function tick(now) {
     () => sound.playThunder()
   );
   world.setWetness(wState.wetness);
-  world.updateWorld(elapsed, dt, wState.crosswind);
+  const raceInfo = world.updateWorld(elapsed, dt, wState.crosswind, state.s, state.mode === 'riding');
+  if (state.mode === 'riding') state.raceMs = (state.raceMs || 0) + dt * 1000;
 
   // Determine headlight state
   state.headlightOn = state.manualLight || wState.headlightAuto;
@@ -779,17 +785,17 @@ function tick(now) {
     camera.fov = 58;
     camera.updateProjectionMatrix();
   } else {
-    // Dynamic Chase Cam with speed-reactive FOV
-    const pullBack = 4.65 + Math.min(1.6, state.speed * 0.035);
+    // Heroic low, close over-the-rear-wheel Chase Cam (like pro MotoGP/mobile bike racers!)
+    const pullBack = 3.05 + Math.min(1.05, state.speed * 0.022);
     const desired = new THREE.Vector3(
-      bx + Math.sin(p.yaw) * pullBack - state.steer * 0.65 + sX,
-      p.y + 2.25 + sY,
+      bx + Math.sin(p.yaw) * pullBack - state.steer * 0.42 + sX,
+      p.y + 1.48 + sY,
       bz + Math.cos(p.yaw) * pullBack
     );
-    camera.position.lerp(desired, state.snapCamera ? 1 : Math.min(1, dt * 6.5));
+    camera.position.lerp(desired, state.snapCamera ? 1 : Math.min(1, dt * 8.0));
     state.snapCamera = false;
-    camera.lookAt(bx - Math.sin(p.yaw) * 18, p.y + 1.25, bz - Math.cos(p.yaw) * 18);
-    camera.fov = 60 + Math.min(12, state.speed * 0.22);
+    camera.lookAt(bx - Math.sin(p.yaw) * 26, p.y + 1.08, bz - Math.cos(p.yaw) * 26);
+    camera.fov = 66 + Math.min(15, state.speed * 0.28);
     camera.updateProjectionMatrix();
   }
 
@@ -812,6 +818,20 @@ function tick(now) {
 
   if (state.mode === 'riding') {
     document.getElementById('hud-zone').textContent = zone.name;
+    const posEl = document.getElementById('hud-pos');
+    if (posEl && raceInfo) posEl.textContent = String(raceInfo.position);
+    const zNumEl = document.getElementById('hud-zone-num');
+    if (zNumEl) zNumEl.textContent = `${zoneIdx + 1}/${ROUTE_ZONES.length}`;
+
+    const timerEl = document.getElementById('hud-timer');
+    if (timerEl) {
+      const ms = Math.floor(state.raceMs || 0);
+      const mins = String(Math.floor(ms / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
+      const rem = String(ms % 1000).padStart(3, '0');
+      timerEl.textContent = `\u23F1 ${mins}:${secs}.${rem}`;
+    }
+
     const surfChip = document.getElementById('hud-surface');
     surfChip.textContent = surface.label;
     surfChip.style.borderColor = surface.badgeColor;
@@ -829,17 +849,27 @@ function tick(now) {
 
     document.getElementById('hud-speed').textContent = String(speedKmh);
     document.getElementById('hud-gear').textContent = state.speed < 0.5 && throttle === 0 ? 'N' : String(state.gear);
-    document.getElementById('bar-rpm').style.width = `${Math.min(100, (state.rpm / currentSpec.redline) * 100)}%`;
+
+    const rpmFrac = Math.max(0, Math.min(1, state.rpm / currentSpec.redline));
+    const rpmArc = document.getElementById('rpm-arc');
+    if (rpmArc) {
+      rpmArc.setAttribute('stroke-dasharray', `${(rpmFrac * 220).toFixed(1)} 314`);
+      rpmArc.style.stroke = rpmFrac > 0.85 ? '#ef4444' : '#ffffff';
+    }
+    const barRpm = document.getElementById('bar-rpm');
+    if (barRpm) barRpm.style.width = `${Math.min(100, rpmFrac * 100)}%`;
 
     const fuelBar = document.getElementById('bar-fuel');
-    fuelBar.style.width = `${Math.round(state.fuel)}%`;
-    fuelBar.style.background = state.fuel < 20 ? '#ef4444' : '#f59e0b';
+    if (fuelBar) {
+      fuelBar.style.width = `${Math.round(state.fuel)}%`;
+      fuelBar.style.background = state.fuel < 20 ? '#ef4444' : '#f59e0b';
+    }
     document.getElementById('hud-fuel').textContent = `${Math.round(state.fuel)}%`;
 
     const gripPct = Math.round(Math.max(0.28, surface.grip * wState.gripMult) * 100);
     const gripEl = document.getElementById('hud-grip');
     gripEl.textContent = `GRIP ${gripPct}%`;
-    gripEl.style.color = gripPct < 50 ? '#ef4444' : gripPct < 75 ? '#f59e0b' : '#22c55e';
+    gripEl.style.color = gripPct < 50 ? '#ef4444' : gripPct < 75 ? '#f59e0b' : '#a3e635';
 
     drawElevationProfile();
   }

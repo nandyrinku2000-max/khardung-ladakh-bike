@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { EXPEDITION_TOTAL_LEN, ROUTE_ZONES, getZoneAt, getSurfaceAt, getElevationAt, sampleRoad } from '../data/route.js';
+import { BIKE_CLASSES } from '../data/bikes.js';
+import { buildMotorcycle } from './bikeBuilder.js';
 import {
   createRoadTextures,
   createRockTexture,
   createBroSignTexture,
   createMilestoneTexture,
+  createGantryBannerTexture,
+  createBarrierTexture,
 } from './textures.js';
 
 function seededRand(seed) {
@@ -55,6 +59,42 @@ function buildPrayerFlagArch(x, y, z, yaw, width, animatedFlags) {
   const ropeGeo = new THREE.BufferGeometry().setFromPoints(ropePts);
   const rope = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0x3f3f46 }));
   g.add(rope);
+  return g;
+}
+
+function buildGantryArch(x, y, z, yaw, width, title, sub, leftHex, rightHex) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = yaw;
+
+  const span = width + 4.4;
+  const h = 7.4;
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.35 });
+
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.65, h, 0.72), steelMat);
+    leg.position.set(side * (span * 0.5), h * 0.5, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+
+  // Horizontal steel bridge beam
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 1.0, 1.35, 1.05), steelMat);
+  beam.position.set(0, h - 0.55, 0);
+  beam.castShadow = true;
+  g.add(beam);
+
+  // Vivid double-sided painted pass banner
+  const bTex = createGantryBannerTexture(title, sub, leftHex, rightHex);
+  const bannerMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.45, metalness: 0.1 });
+  const frontBanner = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.76, 1.72), bannerMat);
+  frontBanner.position.set(0, h - 0.55, 0.56);
+  g.add(frontBanner);
+  const backBanner = frontBanner.clone();
+  backBanner.position.z = -0.56;
+  backBanner.rotation.y = Math.PI;
+  g.add(backBanner);
+
   return g;
 }
 
@@ -559,7 +599,30 @@ export function buildExpeditionWorld(scene) {
   const boulderGeo = new THREE.DodecahedronGeometry(0.75, 1);
   const boulderMat = new THREE.MeshStandardMaterial({ color: 0x6b6052, roughness: 0.96, flatShading: true });
 
+  const barrierMat = new THREE.MeshStandardMaterial({
+    map: createBarrierTexture(),
+    roughness: 0.62,
+    metalness: 0.12,
+  });
+  const barrierGeo = new THREE.BoxGeometry(0.55, 1.02, 24.5);
+
+  const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.9 });
+  const treeFoliageMat = new THREE.MeshStandardMaterial({ color: 0x2f6833, roughness: 0.85, flatShading: true });
+
   for (const zone of ROUTE_ZONES) {
+    // Grand Overhead Gantry Arch welcoming rider to every pass!
+    const gpArch = sampleRoad(zone.start + 58);
+    const leftC = zone.id === 'pangong_tso' ? '#0e7490' : zone.id === 'khardung_la' ? '#1d4ed8' : '#047857';
+    const rightC = zone.id === 'more_plains' ? '#d97706' : '#b91c1c';
+    worldGroup.add(
+      buildGantryArch(
+        gpArch.x, gpArch.y, gpArch.z, gpArch.yaw, gpArch.width,
+        zone.shortName.toUpperCase(),
+        `${(zone.labelElev || zone.elevEnd).toLocaleString()}M • ${zone.surface.toUpperCase()}`,
+        leftC, rightC
+      )
+    );
+
     // Zone Welcome BRO Signboard
     const sp = sampleRoad(zone.start + 30);
     const signTex = createBroSignTexture(zone.signTitle, zone.signSub, zone.signJoke);
@@ -606,16 +669,44 @@ export function buildExpeditionWorld(scene) {
       worldGroup.add(ch);
     }
 
-    // Yellow/White BRO parapet guard stones & milestones along road edges
+    // Cobalt-blue striped highway safety barriers + guard stones + milestones + alpine trees
     for (let s = zone.start; s < zone.end; s += 26) {
       const gp = sampleRoad(s);
-      const isRightGuard = !zone.hasDunes;
-      if (isRightGuard) {
+      if (zone.surface === 'tarmac' || zone.surface === 'hairpin') {
+        for (const side of [-1, 1]) {
+          const bw = new THREE.Mesh(barrierGeo, barrierMat);
+          bw.position.set(gp.x + side * (gp.width * 0.5 + 0.65), gp.y + 0.48, gp.z);
+          bw.rotation.y = gp.yaw;
+          bw.castShadow = true;
+          bw.receiveShadow = true;
+          worldGroup.add(bw);
+        }
+      } else if (!zone.hasDunes) {
         const gm = Math.floor(s / 26) % 2 === 0 ? guardWhite : guardYellow;
         const stone = new THREE.Mesh(guardGeo, gm);
         stone.position.set(gp.x + gp.width * 0.5 + 0.55, gp.y + 0.25, gp.z);
         stone.castShadow = true;
         worldGroup.add(stone);
+      }
+
+      // Lush Himalayan pine trees on lower green valley zones
+      if (zone.grassMix >= 0.25 && s % 52 < 26) {
+        for (const side of [-1, 1]) {
+          const tr = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 2.2, 6), treeTrunkMat);
+          trunk.position.y = 1.1;
+          tr.add(trunk);
+          const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.8, 7), treeFoliageMat);
+          c1.position.y = 3.6;
+          c1.castShadow = true;
+          tr.add(c1);
+          const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.9, 7), treeFoliageMat);
+          c2.position.y = 5.4;
+          tr.add(c2);
+          const dSide = gp.width * 0.5 + 5.5 + seededRand(s + side) * 14;
+          tr.position.set(gp.x + side * dSide, gp.y + (side < 0 ? 1.8 : -0.6), gp.z);
+          worldGroup.add(tr);
+        }
       }
 
       if (Math.floor(s) % 260 < 26) {
@@ -644,6 +735,33 @@ export function buildExpeditionWorld(scene) {
     }
   }
 
+  // Spawn Pack of 7 Living AI Expedition Riders riding dynamically ahead of the player!
+  const rivalConfigs = [
+    { bikeIdx: 5, paint: 2, offset: 22, lane: -3.2, baseSpeed: 18.5, liv: { primary: '#b91c1c', secondary: '#ffffff', accent: '#fde047', num: '07' } },
+    { bikeIdx: 3, paint: 0, offset: 34, lane: 3.1, baseSpeed: 19.2, liv: { primary: '#ea580c', secondary: '#18181b', accent: '#fef08a', num: '12' } },
+    { bikeIdx: 4, paint: 1, offset: 48, lane: -1.8, baseSpeed: 20.5, liv: { primary: '#047857', secondary: '#facc15', accent: '#ffffff', num: '24' } },
+    { bikeIdx: 0, paint: 1, offset: 64, lane: 1.9, baseSpeed: 21.0, liv: { primary: '#1e3a8a', secondary: '#38bdf8', accent: '#ffffff', num: '33' } },
+    { bikeIdx: 1, paint: 0, offset: 82, lane: -2.9, baseSpeed: 22.0, liv: { primary: '#18181b', secondary: '#ef4444', accent: '#f8fafc', num: '42' } },
+    { bikeIdx: 2, paint: 0, offset: 96, lane: 2.6, baseSpeed: 22.8, liv: { primary: '#0f766e', secondary: '#fde68a', accent: '#ffffff', num: '65' } },
+    { bikeIdx: 5, paint: 0, offset: 112, lane: 0.4, baseSpeed: 23.6, liv: { primary: '#7c2d12', secondary: '#f59e0b', accent: '#ffffff', num: '99' } },
+  ];
+
+  const rivals = rivalConfigs.map((cfg) => {
+    const spec = BIKE_CLASSES[cfg.bikeIdx];
+    const m = buildMotorcycle(spec, cfg.paint, cfg.liv);
+    m.headlightSpot.intensity = 0; // keep GPU budget lean on AI bikes
+    worldGroup.add(m.root);
+    return {
+      obj: m,
+      s: cfg.offset,
+      baseLane: cfg.lane,
+      lane: cfg.lane,
+      baseSpeed: cfg.baseSpeed,
+      wheelRot: 0,
+      phase: Math.random() * Math.PI * 2,
+    };
+  });
+
   // Spawn Authentic Living Himalayan Traffic & Wildlife (Army Convoy Trucks, White SUVs, Yaks)
   const vehicleSpawns = [
     { s: 320, lane: 2.3, speed: -10, kind: 'truck' },
@@ -671,7 +789,7 @@ export function buildExpeditionWorld(scene) {
     });
   }
 
-  function updateWorld(time, dt, crosswind = 0) {
+  function updateWorld(time, dt, crosswind = 0, playerS = 0, isRiding = false) {
     // Flutter prayer flags dynamically in Himalayan wind!
     for (const flag of animatedFlags) {
       const gust = Math.sin(time * (4.5 + Math.abs(crosswind) * 0.4) + flag.userData.phase);
@@ -694,6 +812,34 @@ export function buildExpeditionWorld(scene) {
       actor.mesh.position.set(p.x + Math.cos(p.yaw) * lat, p.y, p.z);
       actor.mesh.rotation.y = actor.speed < 0 ? p.yaw : p.yaw + Math.PI;
     }
+
+    // Update live pack of 7 AI riders & compute player rank (POS. X/8)
+    let ahead = 0;
+    for (const r of rivals) {
+      if (isRiding) {
+        r.s = (r.s + r.baseSpeed * dt) % EXPEDITION_TOTAL_LEN;
+        r.wheelRot -= (r.baseSpeed / 0.34) * dt;
+        r.obj.frontWheel.rotation.x = r.wheelRot;
+        r.obj.rearWheel.rotation.x = r.wheelRot;
+      }
+      const p = sampleRoad(r.s);
+      const weave = Math.sin(time * 0.9 + r.phase) * 0.95;
+      r.lane = Math.max(-p.width * 0.38, Math.min(p.width * 0.38, r.baseLane + weave));
+      r.obj.root.position.set(p.x + Math.cos(p.yaw) * r.lane, p.y, p.z);
+      r.obj.root.rotation.y = p.yaw;
+      r.obj.body.rotation.z = -Math.cos(time * 0.9 + r.phase) * 0.22 - Math.sin(p.yaw) * 0.12;
+      r.obj.scarf.rotation.x = Math.PI * 0.44 + Math.sin(time * 10 + r.phase) * 0.2;
+
+      const rel = ((r.s - playerS) + EXPEDITION_TOTAL_LEN) % EXPEDITION_TOTAL_LEN;
+      if (rel > 0 && rel < EXPEDITION_TOTAL_LEN * 0.5) ahead++;
+    }
+    return { position: ahead + 1, totalRiders: rivals.length + 1 };
+  }
+
+  function resetRivalsAround(startS) {
+    rivalConfigs.forEach((cfg, i) => {
+      rivals[i].s = (startS + 14 + i * 11) % EXPEDITION_TOTAL_LEN;
+    });
   }
 
   return {
@@ -702,13 +848,14 @@ export function buildExpeditionWorld(scene) {
     roadTextures,
     dhabaPositions,
     trafficActors,
+    rivals,
     updateWorld,
+    resetRivalsAround,
     setWetness(wetness) {
-      // Wet rain darkens asphalt and adds realistic specular puddle reflections!
-      roadMaterials.tarmac.roughness = 0.84 - wetness * 0.56;
-      roadMaterials.tarmac.metalness = 0.04 + wetness * 0.34;
-      roadMaterials.hairpin.roughness = 0.84 - wetness * 0.54;
-      roadMaterials.cracked.roughness = 0.88 - wetness * 0.52;
+      roadMaterials.tarmac.roughness = 0.72 - wetness * 0.46;
+      roadMaterials.tarmac.metalness = 0.08 + wetness * 0.34;
+      roadMaterials.hairpin.roughness = 0.78 - wetness * 0.50;
+      roadMaterials.cracked.roughness = 0.85 - wetness * 0.50;
       roadMaterials.gravel.roughness = 0.90 - wetness * 0.36;
     },
   };

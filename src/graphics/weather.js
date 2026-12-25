@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import { createSoftGlowTexture } from './textures.js';
+import { createSoftGlowTexture, createCloudSkyTexture } from './textures.js';
 
 export const WEATHER_PRESETS = {
   clear: {
-    zenith: '#13407d',
-    horizon: '#8cb8de',
-    sunColor: '#fff5df',
-    sunIntensity: 3.1,
-    sunElev: 0.58,
-    sunAzim: 0.42,
-    hemiSky: '#98c1e8',
-    hemiGround: '#594b3d',
-    hemiIntensity: 1.15,
-    fogColor: '#9abede',
-    fogDensity: 0.0014,
-    exposure: 1.12,
+    zenith: '#144fa3',
+    horizon: '#a4cce8',
+    sunColor: '#fff9eb',
+    sunIntensity: 3.45,
+    sunElev: 0.56,
+    sunAzim: 0.62,
+    hemiSky: '#a8d1f7',
+    hemiGround: '#544e46',
+    hemiIntensity: 1.25,
+    fogColor: '#b7d4ec',
+    fogDensity: 0.00095,
+    exposure: 1.14,
     windBase: 2.0,
     wetness: 0.0,
     gripMult: 1.0,
     starOpacity: 0.0,
     precip: 'none',
     headlightAuto: false,
+    cloudMix: 1.0,
   },
   golden: {
     zenith: '#213159',
@@ -165,12 +166,22 @@ export const WEATHER_PRESETS = {
 };
 
 export function createWeatherSystem(scene, renderer) {
-  // Custom Gradient Sky Dome Shader
+  // Volumetric Painted Cumulus Sky Dome Shader
+  const cloudTex = createCloudSkyTexture();
+  cloudTex.mapping = THREE.EquirectangularReflectionMapping;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromEquirectangular(cloudTex).texture;
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.72;
+  pmrem.dispose();
+
   const skyUniforms = {
     topColor: { value: new THREE.Color(WEATHER_PRESETS.clear.zenith) },
     bottomColor: { value: new THREE.Color(WEATHER_PRESETS.clear.horizon) },
-    sunDir: { value: new THREE.Vector3(0.4, 0.58, -0.7).normalize() },
-    sunColor: { value: new THREE.Color('#fff5df') },
+    sunDir: { value: new THREE.Vector3(0.55, 0.56, -0.62).normalize() },
+    sunColor: { value: new THREE.Color('#fff9eb') },
+    cloudTex: { value: cloudTex },
+    cloudMix: { value: 0.85 },
     starOpacity: { value: 0.0 },
   };
 
@@ -179,11 +190,12 @@ export function createWeatherSystem(scene, renderer) {
     side: THREE.BackSide,
     depthWrite: false,
     vertexShader: `
-      varying vec3 vWorldPos;
+      varying vec3 vDir;
+      varying vec2 vUv;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = normalize(position);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vDir = normalize(position);
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
@@ -191,20 +203,25 @@ export function createWeatherSystem(scene, renderer) {
       uniform vec3 bottomColor;
       uniform vec3 sunDir;
       uniform vec3 sunColor;
-      varying vec3 vWorldPos;
+      uniform sampler2D cloudTex;
+      uniform float cloudMix;
+      varying vec3 vDir;
+      varying vec2 vUv;
       void main() {
-        vec3 d = normalize(vWorldPos);
-        float h = pow(clamp(d.y, 0.0, 1.0), 0.58);
-        vec3 col = mix(bottomColor, topColor, h);
+        vec3 d = normalize(vDir);
+        float h = pow(clamp(d.y, 0.0, 1.0), 0.55);
+        vec3 baseCol = mix(bottomColor, topColor, h);
+        vec3 texCol = texture2D(cloudTex, vUv).rgb;
+        vec3 col = mix(baseCol, texCol, cloudMix * smoothstep(-0.04, 0.14, d.y));
         float sunAmt = max(dot(d, normalize(sunDir)), 0.0);
-        col += sunColor * pow(sunAmt, 12.0) * 0.28;
-        col += sunColor * smoothstep(0.9965, 0.9993, sunAmt) * 1.4;
+        col += sunColor * pow(sunAmt, 14.0) * 0.24;
+        col += sunColor * smoothstep(0.9968, 0.9994, sunAmt) * 1.3;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
 
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(850, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(850, 32, 20), skyMat);
   scene.add(skyDome);
 
   // Starfield / Milky Way for Night Mode

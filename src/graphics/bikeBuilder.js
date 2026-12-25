@@ -1,10 +1,17 @@
 import * as THREE from 'three';
-import { createTireTexture, createSoftGlowTexture } from './textures.js';
+import {
+  createTireTexture,
+  createSoftGlowTexture,
+  createRiderSuitTexture,
+  createHelmetLiveryTexture,
+  createContactShadowTexture,
+} from './textures.js';
 
 const tireStreetTex = createTireTexture(false);
 const tireKnobbyTex = createTireTexture(true);
 const headlightGlowTex = createSoftGlowTexture('255,244,210');
 const tailGlowTex = createSoftGlowTexture('255,40,30');
+const contactShadowTex = createContactShadowTexture();
 
 function createWheel(radius, width, isKnobby, isSpoked, isFront = false) {
   const group = new THREE.Group();
@@ -89,13 +96,27 @@ function createWheel(radius, width, isKnobby, isSpoked, isFront = false) {
   return group;
 }
 
-export function buildMotorcycle(spec, paintIndex = 0) {
+export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
   const f = spec.frame;
   const paint = spec.paints[paintIndex % spec.paints.length];
 
   const root = new THREE.Group();
   const body = new THREE.Group(); // leans & bounces on suspension
   root.add(body);
+
+  // Crisp grounded contact shadow decal beneath tires for photorealistic road grounding
+  const shadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.18, f.wheelbase + 1.05),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.y = 0.025;
+  root.add(shadowPlane);
 
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(paint.hex),
@@ -518,92 +539,151 @@ export function buildMotorcycle(spec, paintIndex = 0) {
   plate.rotation.x = -0.3;
   body.add(plate);
 
-  // Articulated Expedition Rider
+  // Articulated High-Detail Expedition Rider with Livery Suit & Helmet
   const rider = new THREE.Group();
   rider.position.set(0, f.seatHeight + 0.05, 0.22);
   body.add(rider);
 
+  const defaultLivery = spec.id === 'adventure'
+    ? { primary: '#1d4ed8', secondary: '#d9f900', accent: '#ffffff', num: '01' }
+    : spec.id === 'sport_tourer'
+      ? { primary: '#0f172a', secondary: '#ef4444', accent: '#ffffff', num: '65' }
+      : spec.id === 'cruiser'
+        ? { primary: '#1e3a5f', secondary: '#f59e0b', accent: '#ffffff', num: '27' }
+        : spec.id === 'bobber'
+          ? { primary: '#27272a', secondary: '#f97316', accent: '#ffffff', num: '42' }
+          : { primary: '#0f4c5c', secondary: '#eab308', accent: '#ffffff', num: '19' };
+
+  const liv = liveryOverride || defaultLivery;
+  const suitTex = createRiderSuitTexture(liv.primary, liv.secondary, liv.accent, liv.num);
+  const helmTex = createHelmetLiveryTexture(liv.primary, liv.secondary);
+
   const jacketMat = new THREE.MeshStandardMaterial({
-    color: spec.id === 'adventure' ? 0xc2410c : spec.id === 'sport_tourer' ? 0x1e293b : spec.id === 'cruiser' ? 0x3b2d23 : 0x2f3b32,
-    roughness: 0.85,
+    map: suitTex,
+    roughness: 0.42,
+    metalness: 0.14,
   });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.9 });
-  const helmetMat = new THREE.MeshPhysicalMaterial({
-    color: spec.id === 'adventure' ? 0xf8fafc : 0x1f2328,
-    roughness: 0.16,
+  const sleeveMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(liv.secondary),
+    roughness: 0.48,
+    metalness: 0.12,
+  });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    color: 0x15181c,
+    roughness: 0.62,
+    metalness: 0.15,
+  });
+  const kneePadMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(liv.secondary),
+    roughness: 0.35,
     metalness: 0.25,
-    clearcoat: 0.9,
+  });
+  const helmetMat = new THREE.MeshPhysicalMaterial({
+    map: helmTex,
+    roughness: 0.12,
+    metalness: 0.28,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
   });
   const visorMat = new THREE.MeshPhysicalMaterial({
-    color: 0x111827,
-    metalness: 0.85,
-    roughness: 0.06,
+    color: 0x0b1120,
+    metalness: 0.92,
+    roughness: 0.04,
+    clearcoat: 1.0,
   });
 
   // Torso group leans forward realistically per bike class
   const torsoPivot = new THREE.Group();
-  torsoPivot.rotation.x = -f.riderLean - 0.12;
+  torsoPivot.rotation.x = -f.riderLean - 0.18;
   rider.add(torsoPivot);
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.21), jacketMat);
-  torso.position.set(0, 0.28, 0);
+  // Sculpted armored torso
+  const torsoGeo = new THREE.SphereGeometry(0.24, 16, 14);
+  torsoGeo.scale(0.88, 1.18, 0.56);
+  const torso = new THREE.Mesh(torsoGeo, jacketMat);
+  torso.position.set(0, 0.30, 0);
   torso.castShadow = true;
   torsoPivot.add(torso);
 
-  // Expedition backpack with rolled sleeping mat
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.9 });
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.14), packMat);
-  pack.position.set(0, 0.30, 0.16);
-  pack.castShadow = true;
-  torsoPivot.add(pack);
+  // Back livery panel (shows crisp KHARDUNG + number directly to chase camera!)
+  const backPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.30, 0.38),
+    jacketMat
+  );
+  backPanel.position.set(0, 0.30, 0.148);
+  backPanel.rotation.x = 0.08;
+  torsoPivot.add(backPanel);
 
-  const tentRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.30, 10), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }));
-  tentRoll.rotation.z = Math.PI / 2;
-  tentRoll.position.set(0, 0.50, 0.16);
-  torsoPivot.add(tentRoll);
+  // Aerodynamic speed hump (or compact expedition pack for ADV/Roadster)
+  if (spec.id === 'sport_tourer' || spec.id === 'scrambler' || spec.id === 'bobber' || liveryOverride) {
+    const humpGeo = new THREE.SphereGeometry(0.095, 12, 10);
+    humpGeo.scale(0.85, 1.15, 0.65);
+    const hump = new THREE.Mesh(humpGeo, sleeveMat);
+    hump.position.set(0, 0.51, 0.11);
+    torsoPivot.add(hump);
+  } else {
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.85 });
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.11), packMat);
+    pack.position.set(0, 0.28, 0.15);
+    pack.castShadow = true;
+    torsoPivot.add(pack);
+
+    const tentRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }));
+    tentRoll.rotation.z = Math.PI / 2;
+    tentRoll.position.set(0, 0.46, 0.15);
+    torsoPivot.add(tentRoll);
+  }
 
   // Fluttering Ladakh prayer scarf!
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.9, side: THREE.DoubleSide });
-  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.42, 1, 5), scarfMat);
-  scarf.position.set(0.06, 0.52, 0.14);
+  const scarfMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(liv.secondary), roughness: 0.85, side: THREE.DoubleSide });
+  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.38, 1, 5), scarfMat);
+  scarf.position.set(0.06, 0.50, 0.14);
   scarf.rotation.x = Math.PI * 0.42;
   torsoPivot.add(scarf);
 
-  // Helmet & visor
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 14), helmetMat);
-  head.scale.set(0.95, 1.02, 1.12);
+  // Sculpted full-face helmet & glossy reflective visor
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 18, 14), helmetMat);
+  head.scale.set(0.95, 1.02, 1.15);
   head.position.set(0, 0.64, -0.02);
   head.castShadow = true;
   torsoPivot.add(head);
 
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10, -0.8, 1.6, 1.0, 0.75), visorMat);
-  visor.position.set(0, 0.64, -0.04);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.129, 14, 10, -0.8, 1.6, 1.0, 0.72), visorMat);
+  visor.position.set(0, 0.64, -0.045);
   visor.rotation.y = Math.PI;
   torsoPivot.add(visor);
 
-  // Arms reaching toward handlebars
+  // Arms with bright high-vis racing cuffs reaching toward handlebars
   for (const side of [-1, 1]) {
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.42, 8), jacketMat);
-    upperArm.position.set(side * 0.21, 0.41, -0.18);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.42, 10), sleeveMat);
+    upperArm.position.set(side * 0.22, 0.40, -0.18);
     upperArm.rotation.x = Math.PI * 0.36;
-    upperArm.rotation.z = side * -0.22;
+    upperArm.rotation.z = side * -0.24;
     upperArm.castShadow = true;
     torsoPivot.add(upperArm);
+
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), jacketMat);
+    shoulder.position.set(side * 0.21, 0.47, -0.04);
+    torsoPivot.add(shoulder);
   }
 
-  // Legs resting on footpegs
+  // Legs with knee armor sliders & bright racing boots
   for (const side of [-1, 1]) {
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.36, 8), pantsMat);
-    thigh.position.set(side * 0.16, 0.04, -0.12);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.062, 0.36, 10), pantsMat);
+    thigh.position.set(side * 0.17, 0.05, -0.12);
     thigh.rotation.x = Math.PI * 0.42;
     rider.add(thigh);
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.046, 0.34, 8), pantsMat);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), kneePadMat);
+    knee.position.set(side * 0.21, -0.02, -0.28);
+    rider.add(knee);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.048, 0.34, 10), pantsMat);
     shin.position.set(side * 0.19, -0.16, spec.id === 'cruiser' ? -0.34 : -0.18);
     shin.rotation.x = spec.id === 'cruiser' ? -0.5 : 0.28;
     rider.add(shin);
 
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.18), darkMetalMat);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.19), kneePadMat);
     boot.position.set(side * 0.19, -0.32, spec.id === 'cruiser' ? -0.44 : -0.16);
     rider.add(boot);
   }

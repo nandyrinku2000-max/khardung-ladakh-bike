@@ -520,3 +520,234 @@ export function createTireTexture(knobby = false) {
   }
   return configureTex(c, 2, 6, true);
 }
+
+export function createCloudSkyTexture() {
+  const c = makeCanvas(1024, 512);
+  const ctx = c.getContext('2d');
+  // Rich deep daylight cobalt to bright sky horizon
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0.0, '#144fa3');
+  g.addColorStop(0.28, '#2b73c7');
+  g.addColorStop(0.50, '#72ace3');
+  g.addColorStop(0.62, '#c8dff2');
+  g.addColorStop(1.0, '#dbe8f3');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Soft sunlit fluffy cumulus cloud banks along mid-sky
+  for (let i = 0; i < 42; i++) {
+    const cx = hash2(i, 11) * 1024;
+    const cy = 110 + hash2(i, 23) * 165;
+    const rx = 55 + hash2(i, 31) * 115;
+    const ry = 22 + hash2(i, 47) * 44;
+
+    // Cool cloud underside shadow
+    const sg = ctx.createRadialGradient(cx, cy + ry * 0.25, rx * 0.1, cx, cy + ry * 0.2, rx);
+    sg.addColorStop(0, 'rgba(130,156,188,0.45)');
+    sg.addColorStop(1, 'rgba(130,156,188,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + ry * 0.22, rx, ry * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright crisp white puffy cloud crown (wrap seamlessly at edges)
+    for (let k = 0; k < 5; k++) {
+      const px = cx + (hash2(i * 7 + k, 3) - 0.5) * rx * 1.1;
+      const py = cy + (hash2(i * 7 + k, 9) - 0.55) * ry * 0.9;
+      const pr = ry * (0.65 + hash2(i + k, 5) * 0.72);
+      for (const shift of [-1024, 0, 1024]) {
+        const bg = ctx.createRadialGradient(px + shift - pr * 0.15, py - pr * 0.2, pr * 0.08, px + shift, py, pr);
+        bg.addColorStop(0, 'rgba(255,255,255,0.94)');
+        bg.addColorStop(0.55, 'rgba(242,248,255,0.68)');
+        bg.addColorStop(1, 'rgba(220,236,252,0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(px + shift, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+export function createRiderSuitTexture(primary = '#1d4ed8', secondary = '#d9f900', accent = '#ffffff', num = '08') {
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext('2d');
+  // Base suit panel
+  ctx.fillStyle = primary;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Diagonal dynamic racing stripes (inspired by high-graphics MotoGP / expedition leather suits)
+  ctx.fillStyle = secondary;
+  ctx.beginPath();
+  ctx.moveTo(0, 40);
+  ctx.lineTo(145, 0);
+  ctx.lineTo(190, 0);
+  ctx.lineTo(0, 195);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(512, 40);
+  ctx.lineTo(367, 0);
+  ctx.lineTo(322, 0);
+  ctx.lineTo(512, 195);
+  ctx.closePath();
+  ctx.fill();
+
+  // Waist side flashes
+  ctx.fillStyle = secondary;
+  ctx.fillRect(0, 320, 95, 192);
+  ctx.fillRect(417, 320, 95, 192);
+
+  // Dark carbon spine protector patch
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(175, 108, 162, 270);
+
+  // Crisp accent border frame
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(175, 108, 162, 270);
+
+  // Bold expedition branding across upper back
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 32px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('KHARDUNG', 256, 164);
+  ctx.fillStyle = secondary;
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText('LADAKH • 5359M', 256, 198);
+
+  // Rider race number
+  ctx.fillStyle = accent;
+  ctx.font = '900 94px system-ui, sans-serif';
+  ctx.fillText(num, 256, 304);
+
+  // Subtle leather grain speckles
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createHelmetLiveryTexture(primary = '#1d4ed8', secondary = '#d9f900') {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = primary;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // High-contrast swept center & side helmet graphics
+  ctx.fillStyle = secondary;
+  ctx.fillRect(236, 0, 40, 256);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(228, 0, 6, 256);
+  ctx.fillRect(278, 0, 6, 256);
+
+  ctx.beginPath();
+  ctx.moveTo(40, 180);
+  ctx.lineTo(180, 60);
+  ctx.lineTo(195, 110);
+  ctx.lineTo(40, 220);
+  ctx.closePath();
+  ctx.fillStyle = secondary;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(472, 180);
+  ctx.lineTo(332, 60);
+  ctx.lineTo(317, 110);
+  ctx.lineTo(472, 220);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createGantryBannerTexture(title, sub, leftColor = '#047857', rightColor = '#b91c1c') {
+  const c = makeCanvas(1024, 220);
+  const ctx = c.getContext('2d');
+  // Bold tri-band racing gantry inspired by iconic overhead highway arches
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 1024, 220);
+  ctx.fillStyle = leftColor;
+  ctx.fillRect(0, 0, 210, 220);
+  ctx.fillStyle = rightColor;
+  ctx.fillRect(814, 0, 210, 220);
+
+  // Crisp top/bottom accent stripes
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 1024, 18);
+  ctx.fillRect(0, 202, 1024, 18);
+
+  // Bold main pass title (sized cleanly to fit long Himalayan pass names)
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 58px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 512, 118);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '800 26px system-ui, sans-serif';
+  ctx.fillText(sub, 512, 170);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createBarrierTexture() {
+  const c = makeCanvas(512, 128);
+  const ctx = c.getContext('2d');
+  // Vivid cobalt-blue Himalayan highway safety barrier wall (like modern mountain expressway / studio barriers)
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, '#2b6cb0');
+  g.addColorStop(0.7, '#1d56a3');
+  g.addColorStop(1, '#123d7a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Top crisp white rail cap
+  ctx.fillStyle = '#edf2f7';
+  ctx.fillRect(0, 0, 512, 16);
+
+  // Subtle bold watermark lettering
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('LADAKH • BRO', 256, 86);
+
+  // Vertical concrete panel seam
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(0, 0, 5, 128);
+  ctx.fillRect(254, 0, 3, 128);
+
+  return configureTex(c, 1, 1, true);
+}
+
+export function createContactShadowTexture() {
+  const c = makeCanvas(128, 256);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 128, 8, 64, 128, 64);
+  g.addColorStop(0, 'rgba(6,10,18,0.78)');
+  g.addColorStop(0.65, 'rgba(6,10,18,0.34)');
+  g.addColorStop(1, 'rgba(6,10,18,0)');
+  ctx.fillStyle = g;
+  ctx.save();
+  ctx.scale(1, 2);
+  ctx.beginPath();
+  ctx.arc(64, 64, 62, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  return new THREE.CanvasTexture(c);
+}

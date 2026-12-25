@@ -312,6 +312,45 @@ export class SoundEngine {
     osc.stop(now + 0.045);
   }
 
+  playCountdownBeep(isGo = false) {
+    this.ensureInit();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = isGo ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+    if (isGo) osc.frequency.exponentialRampToValueAtTime(1180, now + 0.25);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(isGo ? 0.28 : 0.2, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.42 : 0.2));
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + (isGo ? 0.45 : 0.22));
+  }
+
+  playWhoosh() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = 1.6;
+    filt.frequency.setValueAtTime(320, now);
+    filt.frequency.exponentialRampToValueAtTime(1600, now + 0.14);
+    filt.frequency.exponentialRampToValueAtTime(280, now + 0.36);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(now, Math.random(), 0.4);
+  }
+
   update({ dt, rpm, redline, throttle, speedKmh, surface, weather, crosswind, riding }) {
     if (!this.ctx || !this.running || !this.bikeAudio) return;
     const now = this.ctx.currentTime;

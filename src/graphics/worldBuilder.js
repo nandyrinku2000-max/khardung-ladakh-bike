@@ -9,6 +9,7 @@ import {
   createMilestoneTexture,
   createGantryBannerTexture,
   createBarrierTexture,
+  createMonasteryTexture,
 } from './textures.js';
 
 function seededRand(seed) {
@@ -94,6 +95,45 @@ function buildGantryArch(x, y, z, yaw, width, title, sub, leftHex, rightHex) {
   backBanner.position.z = -0.56;
   backBanner.rotation.y = Math.PI;
   g.add(backBanner);
+
+  return g;
+}
+
+const monasteryTexRed = createMonasteryTexture('#991b1b');
+const monasteryTexBlue = createMonasteryTexture('#1e40af');
+
+function buildLadakhBuilding(w = 14, h = 7.5, d = 9, blueAccent = false) {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: blueAccent ? monasteryTexBlue : monasteryTexRed,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: blueAccent ? 0x1e3a8a : 0x7f1d1d,
+    roughness: 0.65,
+  });
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x3f434a, roughness: 0.85 });
+
+  const foundation = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.9, d + 0.8), baseMat);
+  foundation.position.y = 0.45;
+  g.add(foundation);
+
+  const main = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  main.position.y = 0.9 + h * 0.5;
+  main.castShadow = true;
+  main.receiveShadow = true;
+  g.add(main);
+
+  // Upper recessed terrace penthouse (authentic Leh palace / modern paddock silhouette)
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, h * 0.48, d * 0.74), wallMat);
+  upper.position.set(0, 0.9 + h + h * 0.24, 0);
+  upper.castShadow = true;
+  g.add(upper);
+
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.55, d + 0.4), roofMat);
+  trim.position.y = 0.9 + h + 0.22;
+  g.add(trim);
 
   return g;
 }
@@ -418,7 +458,9 @@ export function buildExpeditionWorld(scene) {
       }
 
       terPos.push(wx, wy, p.z);
-      terUv.push(j * 0.9, s0 * 0.035);
+      // True world-space arc-length UV tiling — ZERO barcode stretching on steep cliff walls!
+      const arcU = (off < 0 ? -1 : 1) * (dist + Math.abs(wy - p.y) * 0.95) / 18;
+      terUv.push(arcU, s0 / 22);
 
       // Realistic altitude-stratified vertex coloring
       const relH = wy - p.y;
@@ -837,8 +879,9 @@ export function buildExpeditionWorld(scene) {
   }
 
   function resetRivalsAround(startS) {
+    const gridOffsets = [9, 13, 17, 22, 27, 33, 39];
     rivalConfigs.forEach((cfg, i) => {
-      rivals[i].s = (startS + 14 + i * 11) % EXPEDITION_TOTAL_LEN;
+      rivals[i].s = (startS + gridOffsets[i]) % EXPEDITION_TOTAL_LEN;
     });
   }
 

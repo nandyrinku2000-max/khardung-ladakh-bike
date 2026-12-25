@@ -368,41 +368,50 @@ export function createRoadTextures() {
 export function createRockTexture() {
   const c = makeCanvas(512, 512);
   const ctx = c.getContext('2d');
-  // Stratified Himalayan sedimentary rock (slate, ochre, rust bands)
-  ctx.fillStyle = '#6f6457';
+  ctx.fillStyle = '#6d665c';
   ctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 3) {
-    const wave = Math.sin(y * 0.045) * 18 + Math.cos(y * 0.12) * 10;
-    const r = 104 + wave;
-    const g = 93 + wave * 0.85;
-    const b = 80 + wave * 0.7;
-    ctx.fillStyle = `rgb(${Math.max(40, r)},${Math.max(38, g)},${Math.max(34, b)})`;
-    ctx.fillRect(0, y, 512, 4);
+
+  // Soft organic stone patches (multi-scale, tile-friendly)
+  for (let i = 0; i < 420; i++) {
+    const x = hash2(i, 3) * 512;
+    const y = hash2(i, 7) * 512;
+    const rx = 16 + hash2(i, 11) * 52;
+    const ry = 10 + hash2(i, 17) * 28;
+    const shade = 72 + Math.floor(hash2(i, 23) * 70);
+    const warm = Math.floor((hash2(i, 29) - 0.35) * 22);
+    ctx.fillStyle = `rgba(${shade + warm},${shade + warm * 0.6},${shade - 6},0.48)`;
+    for (const ox of [-512, 0, 512]) {
+      ctx.beginPath();
+      ctx.ellipse(x + ox, y, rx, ry, (hash2(i, 31) - 0.5) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  // Vertical erosion fissures
-  ctx.strokeStyle = 'rgba(30,26,22,0.42)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 65; i++) {
-    let x = Math.random() * 512;
-    let y = Math.random() * 512;
+
+  // Crisp fractured rock creases
+  ctx.strokeStyle = 'rgba(28,25,22,0.34)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 110; i++) {
+    let x = hash2(i, 41) * 512;
+    let y = hash2(i, 43) * 512;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    for (let k = 0; k < 7; k++) {
-      x += (Math.random() - 0.5) * 26;
-      y += 18 + Math.random() * 28;
+    for (let k = 0; k < 5; k++) {
+      x += (hash2(i * 5 + k, 47) - 0.5) * 44;
+      y += (hash2(i * 5 + k, 53) - 0.3) * 34;
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
-  // Snow/quartz mineral flecks
-  for (let i = 0; i < 4000; i++) {
+
+  // Fine mineral grain
+  for (let i = 0; i < 9000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const bright = Math.random() > 0.5 ? 225 : 42;
-    ctx.fillStyle = `rgba(${bright},${bright - 5},${bright - 10},0.16)`;
-    ctx.fillRect(x, y, 3, 2);
+    const v = 55 + Math.floor(Math.random() * 145);
+    ctx.fillStyle = `rgba(${v},${v - 4},${v - 10},0.16)`;
+    ctx.fillRect(x, y, 2, 2);
   }
-  return configureTex(c, 4, 2, true);
+  return configureTex(c, 1, 1, true);
 }
 
 export function createBroSignTexture(title, sub, joke) {
@@ -750,4 +759,55 @@ export function createContactShadowTexture() {
   ctx.fill();
   ctx.restore();
   return new THREE.CanvasTexture(c);
+}
+
+export function createMonasteryTexture(accentColor = '#991b1b') {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  // Crisp whitewashed Ladakhi stucco
+  ctx.fillStyle = '#ece9e1';
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Subtle wall shading gradient
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, 'rgba(0,0,0,0.04)');
+  g.addColorStop(0.8, 'rgba(0,0,0,0.02)');
+  g.addColorStop(1, 'rgba(30,24,18,0.22)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Iconic deep crimson/ochre Tibetan roof parapet frieze
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(0, 0, 512, 34);
+  ctx.fillStyle = '#d97706';
+  ctx.fillRect(0, 34, 512, 8);
+
+  // Mid floor trim band
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(0, 134, 512, 14);
+
+  // Rows of crisp recessed glass/wood windows
+  for (const rowY of [62, 166]) {
+    for (let x = 26; x < 486; x += 68) {
+      // Dark trapezoidal Tibetan wood frame
+      ctx.fillStyle = '#1f2429';
+      ctx.fillRect(x, rowY, 44, 50);
+      // Warm sunlit/reflective glass panes
+      const wg = ctx.createLinearGradient(x, rowY, x + 44, rowY + 50);
+      wg.addColorStop(0, '#3b5268');
+      wg.addColorStop(0.5, '#1e2c3a');
+      wg.addColorStop(1, '#536f8a');
+      ctx.fillStyle = wg;
+      ctx.fillRect(x + 5, rowY + 5, 34, 40);
+      // Mullion cross
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(x + 21, rowY + 5, 3, 40);
+      ctx.fillRect(x + 5, rowY + 23, 34, 3);
+      // Top crimson lintel
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(x - 4, rowY - 6, 52, 7);
+    }
+  }
+
+  return configureTex(c, 1, 1, true);
 }

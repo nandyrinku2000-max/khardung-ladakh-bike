@@ -60,6 +60,10 @@ const state = {
   sprayTimer: 0,
   alertText: '',
   alertTimer: 0,
+  paused: false,
+  countdown: 0,
+  prevRank: 8,
+  raceMs: 0,
 };
 
 let bikeObj = null;
@@ -127,6 +131,24 @@ function updateVisorFX(dt, weatherId, surface, speedKmh, o2, lightningFlash) {
     ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.72})`;
     ctx.lineWidth = 1;
     ctx.stroke();
+  }
+
+  if (state.mode === 'riding' && speedKmh > 80) {
+    const intensity = Math.min(0.45, ((speedKmh - 80) / 110) * 0.42);
+    const cx = visorCanvas.width * 0.5;
+    const cy = visorCanvas.height * 0.48;
+    const outerR = Math.hypot(cx, cy);
+    ctx.strokeStyle = `rgba(255,255,255,${intensity.toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    const lines = 18;
+    for (let i = 0; i < lines; i++) {
+      const ang = (i / lines) * Math.PI * 2 + (performance.now() * 0.002 + i * 1.7) % 0.35;
+      const r0 = outerR * (0.64 + ((i * 37) % 10) * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      ctx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+      ctx.stroke();
+    }
   }
 
   document.getElementById('fx-lightning').style.opacity = lightningFlash.toFixed(2);
@@ -431,25 +453,75 @@ function jumpToZone(zoneIdx) {
   sound.playPassChime();
 }
 
+let countdownInterval = null;
+function startCountdown() {
+  if (countdownInterval) clearInterval(countdownInterval);
+  const el = document.getElementById('countdown-overlay');
+  let step = 3;
+  state.countdown = 3;
+  el.textContent = '3';
+  el.classList.remove('hidden', 'go');
+  sound.playCountdownBeep(false);
+  countdownInterval = setInterval(() => {
+    step--;
+    if (step > 0) {
+      state.countdown = step;
+      el.textContent = String(step);
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      sound.playCountdownBeep(false);
+    } else if (step === 0) {
+      state.countdown = 0;
+      el.textContent = 'GO!';
+      el.classList.add('go');
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      sound.playCountdownBeep(true);
+    } else {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+      el.classList.add('hidden');
+    }
+  }, 680);
+}
+
+function setPaused(paused) {
+  state.paused = paused;
+  const modal = document.getElementById('pause-modal');
+  if (modal) modal.classList.toggle('hidden', !paused);
+  const pm = document.getElementById('btn-pause-mute');
+  if (pm) pm.textContent = sound.muted ? 'SOUND: OFF' : 'SOUND: ON';
+}
+
 function enterRide() {
   sound.ensureInit();
   const zIdx = Number(document.getElementById('select-zone').value || 0);
   state.weatherMode = document.getElementById('select-weather').value || 'auto';
   state.mode = 'riding';
+  state.paused = false;
   state.fuel = 100;
   state.o2 = 100;
   state.speed = 0;
   state.raceMs = 0;
+  state.prevRank = 8;
   document.getElementById('garage-overlay').classList.add('hidden');
+  document.getElementById('pause-modal').classList.add('hidden');
   document.getElementById('ride-hud').classList.remove('hidden');
   syncDrawerActive();
   jumpToZone(zIdx);
   sound.playStarter();
+  startCountdown();
 }
 
 function openGarage() {
+  if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+  document.getElementById('countdown-overlay').classList.add('hidden');
   state.mode = 'garage';
+  state.paused = false;
   state.speed = 0;
+  document.getElementById('pause-modal').classList.add('hidden');
   document.getElementById('ride-hud').classList.add('hidden');
   document.getElementById('env-drawer').classList.add('hidden');
   document.getElementById('garage-overlay').classList.remove('hidden');
@@ -459,7 +531,25 @@ function openGarage() {
 document.getElementById('btn-start-ride').addEventListener('click', enterRide);
 document.getElementById('btn-garage').addEventListener('click', openGarage);
 const pauseBtn = document.getElementById('btn-pause');
-if (pauseBtn) pauseBtn.addEventListener('click', openGarage);
+if (pauseBtn) pauseBtn.addEventListener('click', () => setPaused(true));
+document.getElementById('btn-resume').addEventListener('click', () => setPaused(false));
+document.getElementById('btn-restart').addEventListener('click', () => {
+  setPaused(false);
+  jumpToZone(Math.max(0, state.lastZoneIdx));
+  state.raceMs = 0;
+  startCountdown();
+});
+document.getElementById('btn-pause-garage').addEventListener('click', openGarage);
+document.getElementById('btn-pause-mute').addEventListener('click', () => {
+  sound.ensureInit();
+  toggleMute();
+  document.getElementById('btn-pause-mute').textContent = sound.muted ? 'SOUND: OFF' : 'SOUND: ON';
+});
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && state.mode === 'riding') {
+    setPaused(!state.paused);
+  }
+});
 document.getElementById('btn-audio-intro').addEventListener('click', () => { sound.ensureInit(); toggleMute(); });
 document.getElementById('btn-mute').addEventListener('click', () => { sound.ensureInit(); toggleMute(); });
 document.getElementById('btn-cam').addEventListener('click', cycleCamera);
@@ -535,8 +625,16 @@ function tick(now) {
     () => sound.playThunder()
   );
   world.setWetness(wState.wetness);
-  const raceInfo = world.updateWorld(elapsed, dt, wState.crosswind, state.s, state.mode === 'riding');
-  if (state.mode === 'riding') state.raceMs = (state.raceMs || 0) + dt * 1000;
+  const activeRun = state.mode === 'riding' && !state.paused && state.countdown <= 0;
+  const raceInfo = world.updateWorld(elapsed, state.paused ? 0 : dt, wState.crosswind, state.s, activeRun);
+  if (activeRun) {
+    state.raceMs = (state.raceMs || 0) + dt * 1000;
+    if (raceInfo.position < state.prevRank) {
+      setAlert(`OVERTAKE! P${raceInfo.position}`, 1.2);
+      sound.playWhoosh();
+    }
+    state.prevRank = raceInfo.position;
+  }
 
   // Determine headlight state
   state.headlightOn = state.manualLight || wState.headlightAuto;
@@ -548,7 +646,7 @@ function tick(now) {
   let throttle = 0;
   let braking = 0;
 
-  if (state.mode === 'riding') {
+  if (activeRun) {
     throttle = keys.up && state.fuel > 0.2 ? 1 : 0;
     braking = keys.down || keys.brakeHard ? 1 : 0;
 
@@ -795,6 +893,7 @@ function tick(now) {
     camera.position.lerp(desired, state.snapCamera ? 1 : Math.min(1, dt * 8.0));
     state.snapCamera = false;
     camera.lookAt(bx - Math.sin(p.yaw) * 26, p.y + 1.08, bz - Math.cos(p.yaw) * 26);
+    camera.rotation.z += state.lean * 0.24;
     camera.fov = 66 + Math.min(15, state.speed * 0.28);
     camera.updateProjectionMatrix();
   }

@@ -434,32 +434,52 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
   seat.castShadow = true;
   body.add(seat);
 
-  // Rear fender
+  // Sculpted Rear Tire Hugger & Beveled Aero Tail Cowl
   const rfGeo = new THREE.CylinderGeometry(
-    f.rearRadius + 0.035,
-    f.rearRadius + 0.035,
-    f.rearWidth + 0.06,
-    14,
+    f.rearRadius + 0.036,
+    f.rearRadius + 0.036,
+    f.rearWidth + 0.04,
+    18,
     1,
     true,
-    0.2,
-    f.fenderStyle === 'chopped' ? 0.9 : 1.5
+    0.22,
+    f.fenderStyle === 'chopped' ? 0.85 : 1.35
   );
   rfGeo.rotateZ(Math.PI / 2);
-  const rearFender = new THREE.Mesh(rfGeo, paintMat);
+  const rearFender = new THREE.Mesh(rfGeo, darkMetalMat);
   rearFender.position.set(0, rearY, halfWB);
   rearFender.material.side = THREE.DoubleSide;
   body.add(rearFender);
 
-  // Tail / Brake light
+  // Beveled aerodynamic tail cowl (replaces flat blocky rear slab!)
+  const cowlShape = new THREE.Shape();
+  cowlShape.moveTo(-0.145, 0);
+  cowlShape.lineTo(0.145, 0);
+  cowlShape.lineTo(0.085, 0.34);
+  cowlShape.quadraticCurveTo(0, 0.42, -0.085, 0.34);
+  cowlShape.closePath();
+  const cowlGeo = new THREE.ExtrudeGeometry(cowlShape, {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.025,
+    bevelSegments: 3,
+  });
+  cowlGeo.rotateX(Math.PI / 2 + 0.24);
+  const tailCowl = new THREE.Mesh(cowlGeo, paintMat);
+  tailCowl.position.set(0, f.seatHeight + 0.14, halfWB - 0.16);
+  tailCowl.castShadow = true;
+  body.add(tailCowl);
+
+  // Sleek Recessed LED Tail / Brake Strip
   const tailMat = new THREE.MeshStandardMaterial({
     color: 0xff2211,
     emissive: 0xcc1100,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
   });
-  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.04), tailMat);
-  tailLight.position.set(0, rearY + f.rearRadius * 0.92, halfWB + 0.26);
+  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.026, 0.025), tailMat);
+  tailLight.position.set(0, f.seatHeight + 0.04, halfWB + 0.20);
   body.add(tailLight);
 
   const tailGlow = new THREE.Sprite(
@@ -471,26 +491,37 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
       depthWrite: false,
     })
   );
-  tailGlow.position.set(0, rearY + f.rearRadius * 0.92, halfWB + 0.30);
-  tailGlow.scale.set(0.55, 0.55, 1);
+  tailGlow.position.set(0, f.seatHeight + 0.04, halfWB + 0.24);
+  tailGlow.scale.set(0.48, 0.36, 1);
   body.add(tailGlow);
 
-  // Exhaust Pipe(s)
+  // Exhaust Pipe(s) with sleek titanium end caps & hollow dark bores
   const exhaustMat = f.exhaustStyle === 'slash_dual' || f.exhaustStyle === 'high_rally' ? darkMetalMat : chromeMat;
   const dual = f.exhaustStyle.includes('dual');
   const pipeSides = dual ? [-1, 1] : [1];
   const isHigh = f.exhaustStyle.startsWith('high_');
+  const boreMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+  const tipRingMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.25 });
 
   const exhaustTips = [];
   for (const side of pipeSides) {
-    const px = side * (f.rearWidth * 0.72 + 0.09);
+    const px = side * (f.rearWidth * 0.72 + 0.085);
     const py = isHigh ? 0.58 : 0.34;
-    const pipeL = f.exhaustStyle === 'slash_dual' ? 0.74 : 0.96;
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, pipeL, 12), exhaustMat);
-    pipe.rotation.x = Math.PI / 2 - (isHigh ? 0.26 : f.exhaustStyle === 'upswept_dual' ? 0.22 : 0.04);
+    const pipeL = f.exhaustStyle === 'slash_dual' ? 0.72 : 0.92;
+    const pitch = Math.PI / 2 - (isHigh ? 0.26 : f.exhaustStyle === 'upswept_dual' ? 0.24 : 0.05);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, pipeL, 14), exhaustMat);
+    pipe.rotation.x = pitch;
     pipe.position.set(px, py, 0.42);
     pipe.castShadow = true;
     body.add(pipe);
+
+    // Metallic titanium end cap & hollow bore
+    const cap = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 8, 16), tipRingMat);
+    cap.position.set(px, py + Math.cos(pitch) * (pipeL * 0.5), 0.42 + Math.sin(pitch) * (pipeL * 0.5));
+    body.add(cap);
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(0.032, 14), boreMat);
+    bore.position.set(px, cap.position.y, cap.position.z + 0.006);
+    body.add(bore);
 
     // Header bend from cylinder to muffler
     const header = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.52, 8), chromeMat);
@@ -498,7 +529,7 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
     header.position.set(px * 0.82, 0.45, -0.14);
     body.add(header);
 
-    exhaustTips.push(new THREE.Vector3(px, py + (isHigh ? 0.14 : 0.02), 0.92));
+    exhaustTips.push(new THREE.Vector3(px, cap.position.y, cap.position.z + 0.05));
   }
 
   // Crash Bars
@@ -525,7 +556,6 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
       pan.castShadow = true;
       body.add(pan);
       if (isAlu) {
-        // High-vis expedition reflector stripe
         const ref = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.03, 0.08), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
         ref.position.set(side * (f.rearWidth * 0.75 + 0.19), rearY + 0.36, halfWB + 0.10);
         body.add(ref);
@@ -533,10 +563,10 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
     }
   }
 
-  // License plate (authentic Ladakh/Himachal vibe)
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.012), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.4 }));
-  plate.position.set(0, rearY + 0.16, halfWB + 0.34);
-  plate.rotation.x = -0.3;
+  // Compact angled license plate tucked under tail cowl
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.01), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
+  plate.position.set(0, f.seatHeight - 0.06, halfWB + 0.16);
+  plate.rotation.x = -0.52;
   body.add(plate);
 
   // Articulated High-Detail Expedition Rider with Livery Suit & Helmet
@@ -597,56 +627,58 @@ export function buildMotorcycle(spec, paintIndex = 0, liveryOverride = null) {
   torsoPivot.rotation.x = -f.riderLean - 0.18;
   rider.add(torsoPivot);
 
-  // Sculpted armored torso
-  const torsoGeo = new THREE.SphereGeometry(0.24, 16, 14);
-  torsoGeo.scale(0.88, 1.18, 0.56);
+  // Sculpted armored torso with seamless suit texture aligned straight back toward camera
+  const torsoGeo = new THREE.CylinderGeometry(0.185, 0.155, 0.48, 20, 4);
+  torsoGeo.scale(1.12, 1.0, 0.68);
   const torso = new THREE.Mesh(torsoGeo, jacketMat);
-  torso.position.set(0, 0.30, 0);
+  torso.position.set(0, 0.29, 0);
   torso.castShadow = true;
   torsoPivot.add(torso);
 
-  // Back livery panel (shows crisp KHARDUNG + number directly to chase camera!)
-  const backPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.30, 0.38),
-    jacketMat
-  );
-  backPanel.position.set(0, 0.30, 0.148);
-  backPanel.rotation.x = 0.08;
-  torsoPivot.add(backPanel);
+  // Smooth rounded shoulder cap bridging neck to arms
+  const neckCap = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), jacketMat);
+  neckCap.scale.set(1.06, 0.44, 0.64);
+  neckCap.position.set(0, 0.51, 0);
+  torsoPivot.add(neckCap);
 
-  // Aerodynamic speed hump (or compact expedition pack for ADV/Roadster)
+  // Aerodynamic racing speed hump (sleek profile above lower back)
   if (spec.id === 'sport_tourer' || spec.id === 'scrambler' || spec.id === 'bobber' || liveryOverride) {
-    const humpGeo = new THREE.SphereGeometry(0.095, 12, 10);
-    humpGeo.scale(0.85, 1.15, 0.65);
+    const humpGeo = new THREE.SphereGeometry(0.088, 14, 10);
+    humpGeo.scale(0.88, 1.15, 0.62);
     const hump = new THREE.Mesh(humpGeo, sleeveMat);
-    hump.position.set(0, 0.51, 0.11);
+    hump.position.set(0, 0.48, 0.12);
     torsoPivot.add(hump);
   } else {
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.85 });
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.11), packMat);
-    pack.position.set(0, 0.28, 0.15);
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.8 });
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.09), packMat);
+    pack.position.set(0, 0.28, 0.145);
     pack.castShadow = true;
     torsoPivot.add(pack);
 
-    const tentRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }));
+    const tentRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.24, 12), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.72 }));
     tentRoll.rotation.z = Math.PI / 2;
-    tentRoll.position.set(0, 0.46, 0.15);
+    tentRoll.position.set(0, 0.44, 0.145);
     torsoPivot.add(tentRoll);
   }
 
   // Fluttering Ladakh prayer scarf!
   const scarfMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(liv.secondary), roughness: 0.85, side: THREE.DoubleSide });
-  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.38, 1, 5), scarfMat);
-  scarf.position.set(0.06, 0.50, 0.14);
+  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.065, 0.34, 1, 5), scarfMat);
+  scarf.position.set(0.06, 0.52, 0.13);
   scarf.rotation.x = Math.PI * 0.42;
   torsoPivot.add(scarf);
 
-  // Sculpted full-face helmet & glossy reflective visor
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 18, 14), helmetMat);
-  head.scale.set(0.95, 1.02, 1.15);
-  head.position.set(0, 0.64, -0.02);
+  // Sculpted full-face aero helmet with rear wing spoiler & dark iridium visor
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 16), helmetMat);
+  head.scale.set(0.95, 1.02, 1.16);
+  head.position.set(0, 0.65, -0.02);
   head.castShadow = true;
   torsoPivot.add(head);
+
+  const helmSpoiler = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.028, 0.08), sleeveMat);
+  helmSpoiler.position.set(0, 0.69, 0.125);
+  helmSpoiler.rotation.x = 0.28;
+  torsoPivot.add(helmSpoiler);
 
   const visor = new THREE.Mesh(new THREE.SphereGeometry(0.129, 14, 10, -0.8, 1.6, 1.0, 0.72), visorMat);
   visor.position.set(0, 0.64, -0.045);

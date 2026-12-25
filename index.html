@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KHARDUNG — Realistic Leh–Ladakh Motorcycle Expedition</title>
+  <meta name="description" content="Realistic 3D Leh-Ladakh motorcycle expedition simulator featuring Roadster, Bobber, Cruiser, Adventure, Scrambler, and Sport Tourer bikes across every Himalayan road condition and weather." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f14'/%3E%3Cpath d='M4 24L13 8l6 10 3-5 6 11z' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- Atmospheric Visor / Helmet Screen FX -->
+    <div id="fx-lightning" class="fx-layer"></div>
+    <div id="fx-frost" class="fx-layer"></div>
+    <div id="fx-dust" class="fx-layer"></div>
+    <div id="fx-ams" class="fx-layer"></div>
+    <div id="fx-rain-canvas-wrap" class="fx-layer">
+      <canvas id="visor-canvas"></canvas>
+    </div>
+
+    <!-- Pass Milestone / Event Toast Banner -->
+    <div id="pass-banner" class="pass-banner hidden" role="status" aria-live="polite">
+      <div class="pass-banner-eyebrow" id="pass-eyebrow">HIGH ALTITUDE PASS</div>
+      <div class="pass-banner-title" id="pass-title">KHARDUNG LA — 5,359m</div>
+      <div class="pass-banner-sub" id="pass-sub">Highest expedition crest • Thin oxygen</div>
+    </div>
+
+    <!-- Dhaba / Refuel Prompt -->
+    <div id="dhaba-prompt" class="dhaba-prompt hidden">
+      <span>MAGGI &amp; CHAI POINT • </span>
+      <strong>PRESS [R] TO REFUEL &amp; REST</strong>
+    </div>
+
+    <!-- Garage / Title Overlay over Live 3D Showcase -->
+    <div id="garage-overlay" class="garage-overlay">
+      <header class="garage-header">
+        <div>
+          <div class="eyebrow">BORDER ROADS EXPEDITION • 2,850M — 5,359M</div>
+          <h1 class="brand-title">KHARDUNG</h1>
+          <p class="brand-sub">The Leh–Ladakh Motorcycle Simulator</p>
+        </div>
+        <button id="btn-audio-intro" class="icon-btn" type="button" title="Toggle Sound">SOUND: ON</button>
+      </header>
+
+      <div class="garage-bottom">
+        <!-- Left: Bike Spec Card -->
+        <section class="garage-card bike-info-card">
+          <div class="card-row-between">
+            <div>
+              <span class="cat-tag" id="spec-category">ADVENTURE</span>
+              <h2 class="bike-name" id="spec-name">Zanskar 450 ADV</h2>
+              <div class="bike-engine" id="spec-engine">452cc Liquid-Cooled DOHC • Rally Spec</div>
+            </div>
+            <div class="paint-row" id="paint-swatches" aria-label="Bike paint colors"></div>
+          </div>
+          <p class="bike-tagline" id="spec-tagline"></p>
+          <div class="stat-grid" id="spec-stats"></div>
+        </section>
+
+        <!-- Right: Selector & Start -->
+        <section class="garage-card selector-card">
+          <div class="selector-label">Choose Motorcycle Class</div>
+          <div class="bike-tabs" id="bike-tabs" role="tablist"></div>
+
+          <div class="selector-row">
+            <label class="field">
+              <span>Starting Pass</span>
+              <select id="select-zone"></select>
+            </label>
+            <label class="field">
+              <span>Weather</span>
+              <select id="select-weather"></select>
+            </label>
+          </div>
+
+          <button id="btn-start-ride" class="start-btn" type="button">
+            <span>START EXPEDITION</span>
+            <span class="start-arrow">&#9654;</span>
+          </button>
+        </section>
+      </div>
+    </div>
+
+    <!-- In-Ride HUD -->
+    <div id="ride-hud" class="ride-hud hidden">
+      <!-- Top Left: Location, Elevation, Road & Weather Telemetry -->
+      <div class="hud-panel hud-top-left">
+        <div class="zone-name" id="hud-zone">Atal Tunnel &amp; Sissu</div>
+        <div class="badge-row">
+          <span class="status-chip" id="hud-surface">BRO Tarmac</span>
+          <span class="status-chip chip-weather" id="hud-weather">Clear Sun</span>
+        </div>
+        <div class="telemetry-mini">
+          <div>
+            <span class="mini-label">ALTITUDE</span>
+            <span class="mini-value" id="hud-alt">2,850m</span>
+          </div>
+          <div>
+            <span class="mini-label">WIND</span>
+            <span class="mini-value" id="hud-wind">2 km/h</span>
+          </div>
+          <div>
+            <span class="mini-label">O&#8322; / AMS</span>
+            <div class="mini-bar"><div class="mini-bar-fill fill-o2" id="bar-o2"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Right: Progress & Quick Switchers -->
+      <div class="hud-panel hud-top-right">
+        <div class="progress-head">
+          <span class="mini-label">EXPEDITION</span>
+          <span class="mini-value" id="hud-dist">0.0 / 7.2 km</span>
+        </div>
+        <div class="route-bar"><div class="route-bar-fill" id="bar-route"></div></div>
+        <canvas id="elev-profile" width="210" height="34" class="elev-canvas"></canvas>
+        <div class="quick-actions">
+          <button id="btn-open-panel" class="hud-btn" type="button" title="Jump to any road, weather, or bike">ROAD / WEATHER</button>
+          <button id="btn-cam" class="hud-btn" type="button" title="Switch Camera (C)">CAM: CHASE</button>
+          <button id="btn-light" class="hud-btn" type="button" title="Headlight (L)">LIGHT</button>
+          <button id="btn-horn" class="hud-btn" type="button" title="Horn (H)">HORN</button>
+          <button id="btn-mute" class="hud-btn" type="button" title="Mute Audio (M)">SFX</button>
+          <button id="btn-garage" class="hud-btn" type="button" title="Open Bike Garage">BIKES</button>
+        </div>
+      </div>
+
+      <!-- Quick Drawer for Instant Road Condition / Weather / Time Testing -->
+      <div id="env-drawer" class="env-drawer hidden">
+        <div class="drawer-head">
+          <span>EXPEDITION QUICK SWITCH</span>
+          <button id="btn-close-drawer" class="hud-btn" type="button">CLOSE</button>
+        </div>
+        <div class="drawer-section-label">Weather &amp; Time of Day</div>
+        <div class="drawer-chips" id="drawer-weather"></div>
+        <div class="drawer-section-label">Jump to Road Condition / Pass</div>
+        <div class="drawer-chips" id="drawer-zones"></div>
+        <div class="drawer-section-label">Switch Motorcycle Live</div>
+        <div class="drawer-chips" id="drawer-bikes"></div>
+      </div>
+
+      <!-- Bottom Left: Controls Guide -->
+      <div class="controls-hint" id="controls-hint">
+        <span><kbd>W</kbd>/<kbd>&uarr;</kbd> Throttle</span>
+        <span><kbd>S</kbd>/<kbd>&darr;</kbd> Brake</span>
+        <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+        <span><kbd>E</kbd>/<kbd>Q</kbd> Gear</span>
+        <span><kbd>C</kbd> Cam</span>
+        <span><kbd>H</kbd> Horn</span>
+        <span><kbd>L</kbd> Light</span>
+        <span><kbd>R</kbd> Chai/Fuel</span>
+      </div>
+
+      <!-- Bottom Right: Instrument Cluster -->
+      <div class="cluster">
+        <div class="cluster-top">
+          <div class="gear-box">
+            <span class="mini-label">GEAR</span>
+            <span class="gear-val" id="hud-gear">1</span>
+          </div>
+          <div class="speed-box">
+            <span class="speed-val" id="hud-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="mode-box">
+            <button id="btn-trans" class="trans-toggle" type="button" title="Toggle Auto/Manual transmission">AUTO</button>
+            <span class="grip-pill" id="hud-grip">GRIP 100%</span>
+          </div>
+        </div>
+        <div class="rpm-bar-wrap">
+          <div class="rpm-bar-fill" id="bar-rpm"></div>
+        </div>
+        <div class="cluster-foot">
+          <div class="fuel-wrap">
+            <span class="mini-label">FUEL</span>
+            <div class="mini-bar"><div class="mini-bar-fill fill-fuel" id="bar-fuel"></div></div>
+            <span class="mini-value" id="hud-fuel">100%</span>
+          </div>
+          <span class="mini-label" id="hud-bike-short">Zanskar 450</span>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div class="touch-controls">
+        <div class="touch-group">
+          <button id="touch-left" class="touch-btn" type="button">&#9664;</button>
+          <button id="touch-right" class="touch-btn" type="button">&#9654;</button>
+        </div>
+        <div class="touch-group">
+          <button id="touch-brake" class="touch-btn touch-brake" type="button">BRK</button>
+          <button id="touch-gas" class="touch-btn touch-gas" type="button">GAS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtle alert pill for slip/low fuel/collision/altitude -->
+    <div id="alert-pill" class="alert-pill hidden"></div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

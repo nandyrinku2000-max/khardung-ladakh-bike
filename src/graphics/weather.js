@@ -6,15 +6,15 @@ export const WEATHER_PRESETS = {
     zenith: '#144fa3',
     horizon: '#a4cce8',
     sunColor: '#fff9eb',
-    sunIntensity: 3.45,
+    sunIntensity: 2.55,
     sunElev: 0.56,
     sunAzim: 0.62,
     hemiSky: '#a8d1f7',
     hemiGround: '#544e46',
-    hemiIntensity: 1.25,
+    hemiIntensity: 0.95,
     fogColor: '#b7d4ec',
-    fogDensity: 0.00095,
-    exposure: 1.14,
+    fogDensity: 0.00085,
+    exposure: 0.92,
     windBase: 2.0,
     wetness: 0.0,
     gripMult: 1.0,
@@ -27,15 +27,15 @@ export const WEATHER_PRESETS = {
     zenith: '#213159',
     horizon: '#e89b60',
     sunColor: '#ffb56b',
-    sunIntensity: 2.9,
+    sunIntensity: 2.15,
     sunElev: 0.16,
     sunAzim: -0.58,
     hemiSky: '#f0b27a',
     hemiGround: '#4a3528',
-    hemiIntensity: 0.92,
+    hemiIntensity: 0.72,
     fogColor: '#d9986c',
-    fogDensity: 0.0019,
-    exposure: 1.10,
+    fogDensity: 0.0016,
+    exposure: 0.88,
     windBase: 3.0,
     wetness: 0.0,
     gripMult: 1.0,
@@ -307,6 +307,36 @@ export function createWeatherSystem(scene, renderer) {
   precipPoints.frustumCulled = false;
   scene.add(precipPoints);
 
+  // Real velocity-stretched 3D rain streaks (dramatically more realistic than dots!)
+  const RAIN_COUNT = 520;
+  const rPos = new Float32Array(RAIN_COUNT * 2 * 3);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    const x = (Math.random() - 0.5) * 44;
+    const y = Math.random() * 20;
+    const z = (Math.random() - 0.5) * 44;
+    rPos[i * 6] = x;
+    rPos[i * 6 + 1] = y;
+    rPos[i * 6 + 2] = z;
+    rPos[i * 6 + 3] = x + 0.14;
+    rPos[i * 6 + 4] = y - 1.35;
+    rPos[i * 6 + 5] = z + 0.35;
+  }
+  const rGeo = new THREE.BufferGeometry();
+  rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+  const rMat = new THREE.LineBasicMaterial({
+    color: 0xd0e8ff,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const rainStreaks = new THREE.LineSegments(rGeo, rMat);
+  rainStreaks.frustumCulled = false;
+  scene.add(rainStreaks);
+
+  let realHdris = null;
+  let realEnvMaps = null;
+  let activeHdriKey = '';
+
   // Wheel Spray / Dust / Exhaust Trail Pool
   const S_COUNT = 160;
   const sPos = new Float32Array(S_COUNT * 3);
@@ -441,9 +471,65 @@ export function createWeatherSystem(scene, renderer) {
       c.material.opacity = weatherId === 'night' ? 0.06 : weatherId === 'clear' ? 0.24 : 0.42;
     }
 
+    // Swap real 2K photographic HDRI skybox & PMREM reflections when available!
+    if (realHdris && realEnvMaps) {
+      const wantKey =
+        weatherId === 'night' ? 'night' :
+        weatherId === 'golden' ? 'golden' :
+        'day';
+      if (wantKey !== activeHdriKey && realHdris[wantKey]) {
+        activeHdriKey = wantKey;
+        const useBg = weatherId === 'clear' || weatherId === 'golden' || weatherId === 'night';
+        scene.background = useBg ? realHdris[wantKey] : null;
+        if (realEnvMaps[wantKey]) scene.environment = realEnvMaps[wantKey];
+      }
+      const wantBg = weatherId === 'clear' || weatherId === 'golden' || weatherId === 'night';
+      if (wantBg && realHdris[wantKey]) {
+        scene.background = realHdris[wantKey];
+        scene.backgroundIntensity = weatherId === 'night' ? 0.85 : 1.0;
+        skyDome.visible = false;
+      } else {
+        scene.background = null;
+        skyDome.visible = true;
+      }
+    }
+
     // Update precipitation particles relative to player
     precipPoints.position.copy(playerPos);
-    if (target.precip === 'none') {
+    rainStreaks.position.copy(playerPos);
+
+    if (target.precip === 'rain') {
+      rMat.opacity = 0.62;
+      pMat.opacity = Math.max(0, pMat.opacity - dt * 2.5);
+      const rArr = rGeo.attributes.position.array;
+      const windX = cur.crosswind * 0.14;
+      const relZ = 0.45 + bikeSpeed * 0.12;
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        let bx = rArr[i * 6] + windX * 8 * dt;
+        let by = rArr[i * 6 + 1] - 32 * dt;
+        let bz = rArr[i * 6 + 2] + bikeSpeed * 0.55 * dt;
+        if (by < -2) {
+          by = 19;
+          bx = (Math.random() - 0.5) * 44;
+          bz = (Math.random() - 0.5) * 44;
+        }
+        if (bx > 22) bx -= 44;
+        if (bx < -22) bx += 44;
+        if (bz > 22) bz -= 44;
+        if (bz < -22) bz += 44;
+        rArr[i * 6] = bx;
+        rArr[i * 6 + 1] = by;
+        rArr[i * 6 + 2] = bz;
+        rArr[i * 6 + 3] = bx + windX;
+        rArr[i * 6 + 4] = by - 1.55;
+        rArr[i * 6 + 5] = bz + relZ;
+      }
+      rGeo.attributes.position.needsUpdate = true;
+    } else {
+      rMat.opacity = Math.max(0, rMat.opacity - dt * 2.5);
+    }
+
+    if (target.precip === 'none' || target.precip === 'rain') {
       pMat.opacity = Math.max(0, pMat.opacity - dt * 1.8);
     } else {
       const arr = pGeo.attributes.position.array;
@@ -525,6 +611,13 @@ export function createWeatherSystem(scene, renderer) {
   return {
     updateWeather,
     emitSpray,
+    setRealAssets(assets) {
+      if (assets && assets.hdris) {
+        realHdris = assets.hdris;
+        realEnvMaps = assets.envMaps;
+        activeHdriKey = '';
+      }
+    },
     setSprayColor(hex) {
       sprayMat.color.set(hex);
     },

@@ -25,8 +25,18 @@ async function build() {
     .replace('<script type="module" src="src/main.js"></script>', () => `<script>\n${safeJs}\n</script>`);
 
   fs.writeFileSync(path.join(outDir, 'index.html'), bundledHtml, 'utf8');
+  const docsDir = path.join(__dirname, 'docs');
+  fs.mkdirSync(docsDir, { recursive: true });
+  fs.writeFileSync(path.join(docsDir, 'index.html'), bundledHtml, 'utf8');
+
+  const assetsSrc = path.join(__dirname, 'assets');
+  if (fs.existsSync(assetsSrc)) {
+    fs.cpSync(assetsSrc, path.join(outDir, 'assets'), { recursive: true, force: true });
+    fs.cpSync(assetsSrc, path.join(docsDir, 'assets'), { recursive: true, force: true });
+  }
+
   const sizeKb = Math.round(Buffer.byteLength(bundledHtml, 'utf8') / 1024);
-  console.log(`Built dist/index.html (${sizeKb} KB, self-contained)`);
+  console.log(`Built dist/index.html & docs/index.html (${sizeKb} KB JS/HTML + synced real PBR/HDRI assets/)`);
 }
 
 build().catch((err) => {

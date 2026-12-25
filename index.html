@@ -12,6 +12,16 @@
   <div id="game-root">
     <canvas id="scene-canvas"></canvas>
 
+    <!-- AAA Asset Loading Screen (2K HDRIs + 1K PBR Maps + 3D Scans) -->
+    <div id="loading-screen" class="loading-screen">
+      <div class="loading-inner">
+        <div class="eyebrow">LEH–LADAKH EXPEDITION • ULTRA PBR</div>
+        <h1 class="loading-title">KHARDUNG</h1>
+        <div class="loading-bar-wrap"><div id="loading-bar" class="loading-bar-fill"></div></div>
+        <div class="loading-status" id="loading-status">Initializing 2K HDRI skyboxes &amp; PBR materials…</div>
+      </div>
+    </div>
+
     <!-- Atmospheric Visor / Helmet Screen FX -->
     <div id="fx-lightning" class="fx-layer"></div>
     <div id="fx-frost" class="fx-layer"></div>
@@ -45,6 +55,7 @@
         <div class="pause-actions">
           <button id="btn-resume" class="start-btn" type="button">RESUME RIDE</button>
           <button id="btn-restart" class="pause-secondary" type="button">RESTART SECTOR</button>
+          <button id="btn-pause-gfx" class="pause-secondary" type="button">GFX: ULTRA (BLOOM)</button>
           <button id="btn-pause-garage" class="pause-secondary" type="button">BIKE GARAGE</button>
           <button id="btn-pause-mute" class="pause-secondary" type="button">SOUND: ON</button>
         </div>

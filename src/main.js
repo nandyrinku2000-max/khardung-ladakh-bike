@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BIKE_CLASSES, WEATHER_MODES, ROAD_CONDITIONS } from './data/bikes.js';
 import { EXPEDITION_TOTAL_LEN, ROUTE_ZONES, getZoneAt, getSurfaceAt, getElevationAt, sampleRoad } from './data/route.js';
 import { buildMotorcycle } from './graphics/bikeBuilder.js';
 import { buildExpeditionWorld } from './graphics/worldBuilder.js';
 import { createWeatherSystem } from './graphics/weather.js';
+import { loadRealAssets } from './graphics/pbrLoader.js';
 import { SoundEngine } from './audio/soundEngine.js';
 
 // --- Renderer & Scene Setup ---
@@ -17,15 +22,51 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 0.88;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 1100);
+
+// Cinematic Post-Processing Pipeline (tasteful highlight bloom with zero white washout!)
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.12, // crisp restrained glow
+  0.35, // tight halo
+  1.32  // only true bright emissive highlights bloom (sun, headlights, LEDs)
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+let ultraGfx = true;
 
 // World, Weather, Audio
 const world = buildExpeditionWorld(scene);
 const weatherSys = createWeatherSystem(scene, renderer);
 const sound = new SoundEngine();
+
+// Stream Real 2K CC0 HDRI Skyboxes, 1K PBR Texture Sets, and Photogrammetric 3D Boulders!
+const loadBar = document.getElementById('loading-bar');
+const loadStatus = document.getElementById('loading-status');
+const loadScreen = document.getElementById('loading-screen');
+loadRealAssets(renderer, (pct, label) => {
+  if (loadBar) loadBar.style.width = `${Math.max(8, Math.round(pct * 100))}%`;
+  if (loadStatus) loadStatus.textContent = `Loaded ${label} (${Math.round(pct * 100)}%)`;
+})
+  .then((assets) => {
+    weatherSys.setRealAssets(assets);
+    world.applyRealAssets(assets);
+    if (loadScreen) loadScreen.classList.add('fade-out');
+  })
+  .catch(() => {
+    if (loadScreen) loadScreen.classList.add('fade-out');
+  });
+// Safety fade-out so UI is always reachable even on very slow connections
+setTimeout(() => {
+  if (loadScreen && !loadScreen.classList.contains('fade-out')) {
+    loadScreen.classList.add('fade-out');
+  }
+}, 9000);
 
 // --- Game State ---
 const state = {
@@ -540,6 +581,13 @@ document.getElementById('btn-restart').addEventListener('click', () => {
   startCountdown();
 });
 document.getElementById('btn-pause-garage').addEventListener('click', openGarage);
+const gfxBtn = document.getElementById('btn-pause-gfx');
+if (gfxBtn) {
+  gfxBtn.addEventListener('click', () => {
+    ultraGfx = !ultraGfx;
+    gfxBtn.textContent = ultraGfx ? 'GFX: ULTRA (BLOOM)' : 'GFX: HIGH (FAST)';
+  });
+}
 document.getElementById('btn-pause-mute').addEventListener('click', () => {
   sound.ensureInit();
   toggleMute();
@@ -577,6 +625,7 @@ document.getElementById('select-weather').addEventListener('change', (e) => {
 
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   resizeVisor();
@@ -973,7 +1022,8 @@ function tick(now) {
     drawElevationProfile();
   }
 
-  renderer.render(scene, camera);
+  if (ultraGfx) composer.render();
+  else renderer.render(scene, camera);
 }
 
 requestAnimationFrame(tick);

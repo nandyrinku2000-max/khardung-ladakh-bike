@@ -431,10 +431,10 @@ export function buildExpeditionWorld(scene) {
       const noiseHigh = Math.sin(s0 * 0.017 + j * 2.1) * 14.0;
 
       if (off === 0) {
-        wy -= 0.16;
-      } else if (dist <= 10) {
-        // Road shoulder slightly below road edge
-        wy -= 0.25;
+        wy -= 0.55;
+      } else if (dist <= 10.5) {
+        // Road shoulder cleanly below road edge so rock never pokes through asphalt
+        wy -= 0.58;
       } else if ((cliffLeft && off < 0) || (!cliffLeft && off > 0)) {
         // Dramatic towering Himalayan rock wall rising straight from the road!
         const rise = Math.pow((dist - 9) / 28, 1.32) * 26 + noise + noiseHigh * (dist / 120);
@@ -593,23 +593,61 @@ export function buildExpeditionWorld(scene) {
   }
   worldGroup.add(peakGroup);
 
-  // Iconic Turquoise Pangong Tso Alpine Lake alongside final zone
+  // Iconic Shimmering Turquoise Pangong Tso Alpine Lake (Custom GLSL Rippling Water Shader!)
+  let pangongWaterUniforms = null;
   {
     const pangongZone = ROUTE_ZONES.find((z) => z.id === 'pangong_tso');
     const midP = sampleRoad((pangongZone.start + pangongZone.end) * 0.5);
-    const lakeMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0e8da8,
-      emissive: 0x064e63,
-      emissiveIntensity: 0.22,
-      roughness: 0.12,
-      metalness: 0.55,
-      clearcoat: 1.0,
-      reflectivity: 1.0,
+    pangongWaterUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.45, -0.7).normalize() },
+    };
+    const lakeMat = new THREE.ShaderMaterial({
+      uniforms: pangongWaterUniforms,
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          float wave = sin(pos.x * 0.18 + uTime * 1.6) * 0.18 + cos(pos.z * 0.14 - uTime * 1.2) * 0.16;
+          pos.y += wave;
+          vec4 wp = modelMatrix * vec4(pos, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vWorldPos.xz * 0.12;
+          float r1 = sin(p.x * 2.4 + uTime * 2.1 + sin(p.y * 1.8));
+          float r2 = cos(p.y * 2.8 - uTime * 1.7 + cos(p.x * 2.1));
+          vec3 N = normalize(vec3(r1 * 0.12, 1.0, r2 * 0.12));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+          vec3 deepCol = vec3(0.01, 0.34, 0.56);
+          vec3 shallowCol = vec3(0.04, 0.78, 0.88);
+          vec3 skyCol = vec3(0.55, 0.78, 0.96);
+          float shore = smoothstep(0.16, 0.0, abs(vUv.x - 0.92));
+          vec3 col = mix(deepCol, shallowCol, 0.52 + 0.32 * sin(p.x * 0.6 + p.y * 0.4));
+          col = mix(col, skyCol, fresnel * 0.38);
+          vec3 H = normalize(uSunDir + V);
+          float spec = pow(max(dot(N, H), 0.0), 110.0);
+          col += vec3(1.0, 0.95, 0.82) * spec * 1.4;
+          col = mix(col, vec3(0.92, 0.97, 1.0), shore * 0.58);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
     });
-    const lakeGeo = new THREE.PlaneGeometry(180, pangongZone.end - pangongZone.start + 320, 12, 24);
+    const lakeGeo = new THREE.PlaneGeometry(210, pangongZone.end - pangongZone.start + 360, 32, 48);
     lakeGeo.rotateX(-Math.PI / 2);
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
-    lake.position.set(midP.x - 102, midP.y - 2.4, midP.z);
+    lake.position.set(midP.x - 108, midP.y - 1.55, midP.z);
     worldGroup.add(lake);
     animatedWaterMeshes.push(lake);
   }
@@ -717,7 +755,8 @@ export function buildExpeditionWorld(scene) {
       if (zone.surface === 'tarmac' || zone.surface === 'hairpin') {
         for (const side of [-1, 1]) {
           const bw = new THREE.Mesh(barrierGeo, barrierMat);
-          bw.position.set(gp.x + side * (gp.width * 0.5 + 0.65), gp.y + 0.48, gp.z);
+          const off = side * (gp.width * 0.5 + 1.15);
+          bw.position.set(gp.x + Math.cos(gp.yaw) * off, gp.y + 0.48, gp.z);
           bw.rotation.y = gp.yaw;
           bw.castShadow = true;
           bw.receiveShadow = true;
@@ -839,9 +878,12 @@ export function buildExpeditionWorld(scene) {
       flag.rotation.y = Math.cos(time * 2.7 + flag.userData.phase) * 0.14;
     }
 
-    // Animate water crossing flow streaks
+    // Animate water crossing flow streaks & Pangong Tso GLSL ripples
     if (roadTextures.water) {
       roadTextures.water.offset.x = (time * 0.28) % 1;
+    }
+    if (pangongWaterUniforms) {
+      pangongWaterUniforms.uTime.value = time;
     }
 
     // Advance convoy vehicles & crossing yaks along spline
@@ -885,6 +927,92 @@ export function buildExpeditionWorld(scene) {
     });
   }
 
+  function applyRealAssets(assets) {
+    if (!assets) return;
+    const t = assets.textures || {};
+    const applySet = (mat, set, scale = 1.0, normalScale = 0.85, roughness = 1.0) => {
+      if (!mat || !set || !set.diff) return;
+      mat.map = set.diff;
+      if (set.nor) {
+        mat.normalMap = set.nor;
+        mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+        mat.bumpMap = null;
+      }
+      if (set.rough) {
+        mat.roughnessMap = set.rough;
+        mat.roughness = roughness;
+      }
+      if (scale !== 1.0) {
+        set.diff.repeat.set(scale, scale);
+        if (set.nor) set.nor.repeat.set(scale, scale);
+        if (set.rough) set.rough.repeat.set(scale, scale);
+      }
+      mat.needsUpdate = true;
+    };
+
+    // Apply real 1K PBR normal & roughness maps onto EVERY road condition
+    // (keeps crisp painted BRO road lines, kerbs & tire tracks while adding real photographic depth!)
+    const addPbrRelief = (mat, set, norScale = 0.7, rough = 0.85) => {
+      if (!mat || !set) return;
+      if (set.nor) {
+        mat.normalMap = set.nor;
+        mat.normalScale = new THREE.Vector2(norScale, norScale);
+        mat.bumpMap = null;
+      }
+      if (set.rough) {
+        mat.roughnessMap = set.rough;
+        mat.roughness = rough;
+      }
+      mat.needsUpdate = true;
+    };
+
+    addPbrRelief(roadMaterials.tarmac, t.tarmac, 0.55, 0.72);
+    addPbrRelief(roadMaterials.cracked, t.cracked, 0.95, 0.86);
+    addPbrRelief(roadMaterials.hairpin, t.tarmac, 0.65, 0.78);
+    applySet(roadMaterials.gravel, t.gravel, 1.0, 1.1, 0.96);
+    applySet(roadMaterials.slush, t.slush, 1.0, 1.1, 0.58);
+    applySet(roadMaterials.ice, t.ice, 1.0, 0.9, 0.34);
+    applySet(roadMaterials.sand, t.sand, 1.0, 0.9, 0.95);
+    applySet(roadMaterials.rockfall, t.gravel, 1.0, 1.25, 0.95);
+    if (t.waterbed && t.waterbed.diff) {
+      roadMaterials.water.normalMap = t.waterbed.nor || null;
+      roadMaterials.water.roughness = 0.14;
+      roadMaterials.water.metalness = 0.55;
+      roadMaterials.water.needsUpdate = true;
+    }
+    if (t.cliff && t.cliff.diff) {
+      terMat.map = t.cliff.diff;
+      terMat.normalMap = t.cliff.nor || null;
+      terMat.normalScale = new THREE.Vector2(1.2, 1.2);
+      terMat.roughnessMap = t.cliff.rough || null;
+      terMat.roughness = 0.96;
+      terMat.needsUpdate = true;
+    }
+
+    // Scatter real photogrammetric CC0 boulders along landslide & high-pass shoulders!
+    const scans = [assets.models?.boulder1, assets.models?.boulder2].filter(Boolean);
+    if (scans.length > 0) {
+      for (const zone of ROUTE_ZONES) {
+        if (zone.surface === 'tarmac' && zone.id === 'atal_approach') continue;
+        for (let s = zone.start + 45; s < zone.end - 30; s += 85) {
+          const gp = sampleRoad(s);
+          const side = seededRand(s * 1.7) > 0.5 ? 1 : -1;
+          const proto = scans[Math.floor(seededRand(s * 3.1) * scans.length)];
+          const clone = proto.clone();
+          const sc = 0.9 + seededRand(s * 2.3) * 1.9;
+          clone.scale.setScalar(sc);
+          clone.position.set(
+            gp.x + side * (gp.width * 0.5 + 2.2 + seededRand(s) * 4.5),
+            gp.y - 0.15,
+            gp.z
+          );
+          clone.rotation.y = seededRand(s * 5) * Math.PI * 2;
+          worldGroup.add(clone);
+        }
+      }
+    }
+  }
+
   return {
     worldGroup,
     roadMaterials,
@@ -894,6 +1022,7 @@ export function buildExpeditionWorld(scene) {
     rivals,
     updateWorld,
     resetRivalsAround,
+    applyRealAssets,
     setWetness(wetness) {
       roadMaterials.tarmac.roughness = 0.72 - wetness * 0.46;
       roadMaterials.tarmac.metalness = 0.08 + wetness * 0.34;

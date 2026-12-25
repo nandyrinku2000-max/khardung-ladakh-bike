@@ -123,6 +123,21 @@ export class SoundEngine {
     const water = makeNoiseLoop('lowpass', 950, 0.6);
     this.waterGain = water.gain;
 
+    // Deep airbox intake rush layer (gives real throttle growl!)
+    const intake = makeNoiseLoop('bandpass', 620, 2.1);
+    this.intakeFilter = intake.filt;
+    this.intakeGain = intake.gain;
+
+    // Subtle high-RPM straight-cut transmission / clutch whine
+    this.whineOsc = this.ctx.createOscillator();
+    this.whineOsc.type = 'sine';
+    this.whineOsc.frequency.value = 320;
+    this.whineGain = this.ctx.createGain();
+    this.whineGain.gain.value = 0;
+    this.whineOsc.connect(this.whineGain);
+    this.whineGain.connect(this.master);
+    this.whineOsc.start();
+
     this.running = true;
   }
 
@@ -364,8 +379,17 @@ export class SoundEngine {
     this.oscSub.frequency.setTargetAtTime(baseHz * 0.55, now, 0.04);
     this.engineFilter.frequency.setTargetAtTime(cfg.exhaustCutoff * (0.6 + rpmNorm * 1.9 + throttle * 0.6), now, 0.05);
 
-    const engVol = riding ? (0.14 + throttle * 0.16 + rpmNorm * 0.12) : 0.06;
-    this.engineGain.gain.setTargetAtTime(engVol, now, 0.06);
+    const engVol = riding ? (0.16 + throttle * 0.18 + rpmNorm * 0.14) : 0.06;
+    this.engineGain.gain.setTargetAtTime(engVol, now, 0.05);
+
+    if (this.intakeGain) {
+      this.intakeGain.gain.setTargetAtTime(riding ? throttle * (0.04 + rpmNorm * 0.11) : 0, now, 0.08);
+      this.intakeFilter.frequency.setTargetAtTime(420 + rpmNorm * 980, now, 0.08);
+    }
+    if (this.whineOsc && this.whineGain) {
+      this.whineOsc.frequency.setTargetAtTime(220 + rpmNorm * 880, now, 0.05);
+      this.whineGain.gain.setTargetAtTime(riding ? Math.max(0, rpmNorm - 0.35) * 0.028 : 0, now, 0.08);
+    }
 
     // Real crank-angle exhaust pulses (slow thump on single-cylinder, rapid howl on twin!)
     const pulsesPerSec = Math.max(4, (rpm / 60) * 0.5 * cfg.cylinders);
